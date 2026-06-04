@@ -211,68 +211,6 @@ class SeoOrgFields(models.Model):
     ]
 
 
-class SeoMetaFields(models.Model):
-    """
-    Common metadata that should be on each page of the site.
-    Fields from ``Page`` object (such as title, description) are not
-    included here.
-    """
-
-    class Meta:
-        abstract = True
-
-    canonical_url = models.URLField(
-        blank=True,
-        max_length=255,
-        verbose_name=_("Canonical URL"),
-        help_text=_("Leave blank to use the page's URL."),
-    )
-
-    og_image = models.ForeignKey(
-        get_image_model_string(),
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="+",
-        verbose_name=_("Preview image"),
-        help_text=_(
-            "Shown when linking to this page on social media. "
-            "If blank, may show an image from the page, "
-            "or the default from Settings > SEO."
-        ),
-    )
-
-    # The content type of this page, for search engines.
-    seo_content_type = SeoType.WEBSITE
-
-    # The style of Twitter card to show.
-    seo_twitter_card = TwitterCard.SUMMARY
-
-    # List of text attribute names on this model, in order of preference,
-    # for use as the SEO description.
-    seo_description_sources = [
-        "search_description",  # Comes from wagtail.Page
-    ]
-
-    # List of text attribute names on tthis model, in order of
-    # preference, for use as Canonial URL.
-    canonical_url_sources = [
-        "canonical_url",
-    ]
-
-    # List of Image object attribute names on this model, in order of
-    # preference, for use as the preferred Open Graph / SEO image.
-    seo_image_sources = [
-        "og_image",
-    ]
-
-    # List of text attribute names on this model, in order of preference,
-    # for use as the SEO title.
-    seo_pagetitle_sources = [
-        "seo_title",  # Comes from wagtail.Page
-    ]
-
-
 @register_setting(icon="wagtailseo-line-chart")
 class SeoSettings(SeoOrgFields, BaseSiteSetting):
     """
@@ -347,13 +285,45 @@ class SeoSettings(SeoOrgFields, BaseSiteSetting):
     ] + SeoOrgFields.seo_struct_panels
 
 
-class SeoMixin(SeoMetaFields, Page):
+class SeoMetaFieldsMixin:
     """
-    Contains fields for SEO-related attributes on a Page model.
+    Common metadata that should be on each page of the site.
+    Fields from ``Page`` object (such as title, description) are not
+    included here.
     """
 
     class Meta:
         abstract = True
+
+    # The content type of this page, for search engines.
+    seo_content_type = SeoType.WEBSITE
+
+    # The style of Twitter card to show.
+    seo_twitter_card = TwitterCard.SUMMARY
+
+    # List of text attribute names on this model, in order of preference,
+    # for use as the SEO description.
+    seo_description_sources = [
+        # "search_description",  # Comes from wagtail.Page
+    ]
+
+    # List of text attribute names on tthis model, in order of
+    # preference, for use as Canonial URL.
+    canonical_url_sources = [
+        # "canonical_url",
+    ]
+
+    # List of Image object attribute names on this model, in order of
+    # preference, for use as the preferred Open Graph / SEO image.
+    seo_image_sources = [
+        # "og_image",
+    ]
+
+    # List of text attribute names on this model, in order of preference,
+    # for use as the SEO title.
+    seo_pagetitle_sources = [
+        # "seo_title",  # Comes from wagtail.Page
+    ]
 
     # -- Wagtail property overloads -------------------------------------------
 
@@ -413,6 +383,10 @@ class SeoMixin(SeoMetaFields, Page):
                 "seo_warnings": warnings,
             }
         )
+        if not isinstance(self, Page):
+            ctx.update(
+                {"self": self},
+            )
         return ctx
 
     def get_preview_template(self, request, mode_name):
@@ -422,13 +396,18 @@ class SeoMixin(SeoMetaFields, Page):
 
     # -- SEO properties -------------------------------------------------------
 
+    def get_site(self):
+        if hasattr(super(), "get_site"):
+            return super().get_site()
+        raise NotImplementedError
+
     @property
     def seo_author(self) -> str:
         """
         Gets the name of the author of this page.
         Override in your Page model as necessary.
         """
-        if self.owner:
+        if hasattr(self, "owner") and self.owner:
             return self.owner.get_full_name()
         return ""
 
@@ -745,6 +724,38 @@ class SeoMixin(SeoMetaFields, Page):
             self.seo_struct_article_dict, cls=utils.StructDataEncoder
         )
 
+    # Should be a MultiFieldPanel of FieldPanel related to SEO
+    seo_meta_panels = []
+
+
+class SeoMixin(SeoMetaFieldsMixin, Page):
+    """
+    Contains fields for SEO-related attributes on a Page model.
+    """
+
+    class Meta:
+        abstract = True
+
+    canonical_url = models.URLField(
+        blank=True,
+        max_length=255,
+        verbose_name=_("Canonical URL"),
+        help_text=_("Leave blank to use the page's URL."),
+    )
+    og_image = models.ForeignKey(
+        get_image_model_string(),
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name=_("Preview image"),
+        help_text=_(
+            "Shown when linking to this page on social media. "
+            "If blank, may show an image from the page, "
+            "or the default from Settings > SEO."
+        ),
+    )
+
     seo_meta_panels = [
         MultiFieldPanel(
             [
@@ -757,7 +768,6 @@ class SeoMixin(SeoMetaFields, Page):
             _("Search and Social Previews"),
         ),
     ]
-
     seo_menu_panels = [
         MultiFieldPanel(
             [
@@ -765,6 +775,22 @@ class SeoMixin(SeoMetaFields, Page):
             ],
             _("Navigation"),
         ),
+    ]
+
+    seo_description_sources = [
+        "search_description",  # Comes from wagtail.Page
+    ]
+
+    canonical_url_sources = [
+        "canonical_url",
+    ]
+
+    seo_image_sources = [
+        "og_image",
+    ]
+
+    seo_pagetitle_sources = [
+        "seo_title",  # Comes from wagtail.Page
     ]
 
     seo_panels = seo_meta_panels + seo_menu_panels
